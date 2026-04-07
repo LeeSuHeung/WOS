@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>제련 계산기 v4.0 (완전 자유형)</title>
+    <style>
+        body {
+            font-family: 'Malgun Gothic', sans-serif;
+            background-color: #2c3e50;
+            color: #ecf0f1;
+            padding: 30px;
+            display: flex;
+            justify-content: center;
+        }
+        .calculator {
+            background-color: #34495e;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 480px;
+        }
+        h2 {
+            text-align: center;
+            color: #ecf0f1;
+            margin-top: 0;
+            margin-bottom: 25px;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #bdc3c7;
+        }
+        .flex-row {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            background-color: #2c3e50;
+            color: white;
+            border: 1px solid #7f8c8d;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        input[type="number"]:focus {
+            border-color: #3498db;
+            outline: none;
+        }
+        input[type="range"] {
+            flex: 1;
+            cursor: pointer;
+        }
+        .num-box {
+            width: 90px !important;
+            text-align: center;
+            font-weight: bold;
+        }
+        .sub-text {
+            font-size: 12px;
+            color: #95a5a6;
+            margin-top: 6px;
+        }
+        .result-box {
+            background-color: #2c3e50;
+            border-left: 5px solid #e74c3c;
+            padding: 20px;
+            border-radius: 6px;
+            margin-top: 25px;
+        }
+        .result-item {
+            margin: 10px 0;
+            font-size: 18px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .highlight {
+            font-weight: 900;
+            color: #e74c3c;
+            font-size: 20px;
+        }
+        .log-area {
+            width: 100%;
+            height: 180px;
+            margin-top: 20px;
+            background-color: #1a252f;
+            color: #2ecc71;
+            padding: 15px;
+            border: 1px solid #000;
+            border-radius: 6px;
+            font-family: 'Consolas', monospace;
+            font-size: 14px;
+            box-sizing: border-box;
+            resize: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="calculator">
+    <h2>🎯 제련 계산기 v4.0</h2>
+    
+    <div class="input-group">
+        <label>목표 아이템 개수</label>
+        <input type="number" id="targetInput" value="5076" min="1">
+    </div>
+
+    <div class="input-group">
+        <label>집중 진행 횟수 (주 1회 몰아서 진행)</label>
+        <div class="flex-row">
+            <input type="range" id="baseSlider" min="0" max="100" value="0">
+            <input type="number" id="basePulls" class="num-box" value="0" min="0" max="100">
+        </div>
+        <div class="sub-text">* 집중 진행의 첫 1회도 반값이 적용됩니다.</div>
+    </div>
+
+    <div class="input-group">
+        <label>추가 반값 진행 일수 (그 외 요일 1회씩)</label>
+        <div class="flex-row">
+            <input type="range" id="dailySlider" min="0" max="7" value="7">
+            <input type="number" id="dailyDays" class="num-box" value="7" min="0" max="7">
+        </div>
+        <div class="sub-text">* 집중 진행이 0회면 7일 내내 반값 설정이 가능합니다.</div>
+    </div>
+
+    <div class="result-box">
+        <div class="result-item">
+            <span>총 소요 기간:</span>
+            <span class="highlight" id="resWeeks">0주</span>
+        </div>
+        <div class="result-item">
+            <span>총 소모 재화:</span>
+            <span class="highlight" style="color: #3498db;" id="resCost">0</span>
+        </div>
+        <div class="result-item">
+            <span>최종 획득량:</span>
+            <span class="highlight" style="color: #f1c40f;" id="resItems">0개</span>
+        </div>
+    </div>
+    
+    <label style="margin-top:20px;">[증명용] 마지막 주차 상세 진행 로그</label>
+    <textarea id="logArea" class="log-area" readonly></textarea>
+</div>
+
+<script>
+    const tiers = [
+        { max: 20, cost: 20, ev: 1.45 },
+        { max: 40, cost: 50, ev: 2.15 },
+        { max: 60, cost: 100, ev: 3.18 },
+        { max: 80, cost: 130, ev: 3.435 },
+        { max: 100, cost: 160, ev: 3.71 }
+    ];
+
+    function getTierInfo(pullCount) {
+        for (let t of tiers) {
+            if (pullCount <= t.max) return { cost: t.cost, ev: t.ev };
+        }
+        return { cost: 160, ev: 3.71 };
+    }
+
+    function syncBase() {
+        let val = parseInt(this.value) || 0;
+        document.getElementById('basePulls').value = val;
+        document.getElementById('baseSlider').value = val;
+        calculate();
+    }
+
+    function syncDaily() {
+        let val = parseInt(this.value) || 0;
+        document.getElementById('dailyDays').value = val;
+        document.getElementById('dailySlider').value = val;
+        calculate();
+    }
+
+    document.getElementById('baseSlider').addEventListener('input', syncBase);
+    document.getElementById('basePulls').addEventListener('input', syncBase);
+    document.getElementById('dailySlider').addEventListener('input', syncDaily);
+    document.getElementById('dailyDays').addEventListener('input', syncDaily);
+    document.getElementById('targetInput').addEventListener('input', calculate);
+
+    function calculate() {
+        let target = parseFloat(document.getElementById('targetInput').value);
+        let basePulls = parseInt(document.getElementById('basePulls').value);
+        let dailyDays = parseInt(document.getElementById('dailyDays').value);
+
+        if (isNaN(target) || target <= 0) return;
+        if (isNaN(basePulls) || basePulls < 0) basePulls = 0;
+        if (isNaN(dailyDays) || dailyDays < 0) dailyDays = 0;
+
+        // 시스템 논리 제한 보정
+        let maxDaily = (basePulls === 0) ? 7 : 6; 
+        if (dailyDays > maxDaily) dailyDays = maxDaily;
+        if (basePulls + dailyDays > 100) basePulls = 100 - dailyDays;
+
+        // 보정된 값을 UI에 다시 반영
+        document.getElementById('basePulls').value = basePulls;
+        document.getElementById('baseSlider').value = basePulls;
+        document.getElementById('dailyDays').value = dailyDays;
+        document.getElementById('dailySlider').max = maxDaily;
+        document.getElementById('dailyDays').max = maxDaily;
+
+        if (basePulls === 0 && dailyDays === 0) {
+            updateUI("진행 안함", 0, 0, "진행 횟수가 0회입니다. 슬라이더를 올려주세요.");
+            return;
+        }
+
+        let totalItems = 0.0;
+        let totalCost = 0;
+        let weeks = 1;
+        let logText = "";
+
+        while (totalItems < target) {
+            let currentPullCount = 0;
+
+            // 1. 집중 진행 (주 1회 몰아서)
+            if (basePulls > 0) {
+                for (let i = 1; i <= basePulls; i++) {
+                    currentPullCount++;
+                    let info = getTierInfo(currentPullCount);
+                    let cost = (i === 1) ? Math.floor(info.cost * 0.5) : info.cost;
+                    
+                    totalItems += info.ev;
+                    totalCost += cost;
+                    
+                    if (totalItems >= target) {
+                        logText = `🎯 ${weeks-1}주차까지 총 누적: ${(totalItems - info.ev).toFixed(1)}개\n\n`;
+                        logText += `▶ [${weeks}주차] 집중 진행 중 목표 도달!\n`;
+                        logText += ` - 당일 ${i}회차 진행 (주간 누적 ${currentPullCount}회)\n`;
+                        logText += ` - 원본 비용: ${info.cost} -> 적용 비용: ${cost}\n`;
+                        logText += ` - 획득 기댓값: ${info.ev}개\n`;
+                        updateUI(weeks, totalCost, totalItems, logText);
+                        return;
+                    }
+                }
+            }
+
+            // 2. 추가 반값 진행 (매일 1회씩)
+            if (dailyDays > 0) {
+                for (let d = 1; d <= dailyDays; d++) {
+                    currentPullCount++; 
+                    let info = getTierInfo(currentPullCount);
+                    let discountCost = Math.floor(info.cost * 0.5);
+                    
+                    totalItems += info.ev;
+                    totalCost += discountCost;
+                    
+                    if (totalItems >= target) {
+                        logText = `🎯 ${weeks-1}주차까지 총 누적: ${(totalItems - info.ev).toFixed(1)}개\n\n`;
+                        if (basePulls > 0) {
+                            logText += `▶ [${weeks}주차] 집중 ${basePulls}회 진행 완료 후...\n`;
+                        }
+                        logText += `▶ [${weeks}주차] 추가 진행 ${d}일째 목표 도달!\n`;
+                        logText += ` - 주간 누적 횟수: ${currentPullCount}회차\n`;
+                        logText += ` - 현재 티어 원본 비용: ${info.cost}\n`;
+                        logText += ` - 반값 할인 적용 비용: ${discountCost} (핵심 로직!)\n`;
+                        logText += ` - 획득 기댓값: ${info.ev}개\n`;
+                        updateUI(weeks, totalCost, totalItems, logText);
+                        return;
+                    }
+                }
+            }
+            weeks++;
+            
+            if(weeks > 5000) {
+                updateUI("측정불가", totalCost, totalItems, "도달 기간이 너무 깁니다.");
+                return;
+            }
+        }
+    }
+
+    function updateUI(weeks, cost, items, logText) {
+        let weekText = typeof weeks === "number" ? weeks + "주" : weeks;
+        document.getElementById('resWeeks').innerText = weekText;
+        document.getElementById('resCost').innerText = cost.toLocaleString();
+        document.getElementById('resItems').innerText = items.toFixed(1) + "개";
+        document.getElementById('logArea').value = logText;
+    }
+
+    // 초기 설정 세팅 (0회 / 7일 존버 모드로 시작)
+    calculate();
+</script>
+
+</body>
+</html>
